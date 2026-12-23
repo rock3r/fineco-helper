@@ -30,8 +30,8 @@ use fineco_ipc::{
 use fineco_market::{EnrichmentReport, EtfEnrichmentReport, MarketClient, ZeroCommissionEtfs};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams, ServerInfo,
-    Tool,
+    CacheScope, CallToolRequestParams, CallToolResponse, ListToolsResult, PaginatedRequestParams,
+    ServerConfig, Tool,
 };
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -109,7 +109,7 @@ impl ScopedGateway {
 }
 
 impl ServerHandler for ScopedGateway {
-    fn get_info(&self) -> ServerInfo {
+    fn get_info(&self) -> ServerConfig {
         self.inner.get_info()
     }
 
@@ -125,6 +125,9 @@ impl ServerHandler for ScopedGateway {
                 .tools
                 .retain(|tool| allow.contains(tool.name.as_ref()));
         }
+        // The list depends on the caller's channel, so a shared cache must not
+        // reuse it. Peers older than MCP 2026-07-28 never see this field.
+        result.cache_scope = Some(CacheScope::Private);
         Ok(result)
     }
 
@@ -132,7 +135,7 @@ impl ServerHandler for ScopedGateway {
         &self,
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, ErrorData> {
+    ) -> Result<CallToolResponse, ErrorData> {
         let channel = request_channel(&context);
         if self
             .allowlist_for(channel)
@@ -614,14 +617,17 @@ impl Gateway {
     /// validation (the M4-deferred half of the rebinding gate).
     #[must_use]
     pub fn into_service(self) -> GatewayService {
+        // Send no SSE "priming" events (empty `data:` + `retry:`): strict clients
+        // parse every event as JSON-RPC and drop the connection after
+        // `initialize`. rmcp keeps two separate settings: the server config covers
+        // the `initialize` and GET streams, the session config covers the rest.
         let config = StreamableHttpServerConfig::default()
-            .with_allowed_origins(self.allowed_origins.clone());
+            .with_allowed_origins(self.allowed_origins.clone())
+            .with_sse_retry(None);
+        let mut sessions = LocalSessionManager::default();
+        sessions.session_config.sse_retry = None;
         let scoped = ScopedGateway { inner: self };
-        StreamableHttpService::new(
-            move || Ok(scoped.clone()),
-            Arc::new(LocalSessionManager::default()),
-            config,
-        )
+        StreamableHttpService::new(move || Ok(scoped.clone()), Arc::new(sessions), config)
     }
 
     /// Send `request` over the socket (on a blocking pool, since the client is

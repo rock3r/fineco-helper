@@ -46,7 +46,7 @@ are a regression). Don't duplicate the plan into `docs/`; link to it.
 | [TESTING.md](docs/TESTING.md) | TDD flow, test layering, Docker E2E harness, gate → test mapping |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | LXC topology, users/sockets, systemd hardening, egress firewall, backup/restore |
 | [SELF-HOSTING.md](docs/SELF-HOSTING.md) | From-scratch runbook (Proxmox LXC + Docker) |
-| [CONNECTORS.md](docs/CONNECTORS.md) | ChatGPT/Claude connectors: OAuth-via-Access, dual-pin, connector tool scoping |
+| [CONNECTORS.md](docs/CONNECTORS.md) | ChatGPT/Claude/Gemini connectors: OAuth-via-Access, dual-pin, connector tool scoping |
 | [LIVE-REFRESH-GATES.md](docs/LIVE-REFRESH-GATES.md) | P0 gate ledger + named alerts and their sources |
 
 When a change touches a surface a doc describes, update that doc (and `docs/README.md`

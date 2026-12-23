@@ -16,7 +16,7 @@ path = "src/lib.rs"
 [dependencies]
 # Statically-linked SQLite (plan: "rusqlite with the bundled feature"). `bundled`
 # compiles SQLite from source into the binary — no host libsqlite3 dependency.
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 # First-party leaf crate (freshness states + safe error envelope); no ext deps.
 fineco-core = { path = "../fineco-core" }
 # HMAC-SHA256 of broker ids with a per-DB key (owner-approved). Pure Rust.

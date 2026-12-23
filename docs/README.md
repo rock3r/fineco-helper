@@ -28,4 +28,4 @@ link to it.
 | [DEPLOYMENT.md](DEPLOYMENT.md) | LXC deployment shape: process topology, users/group, socket permissions, systemd hardening, egress firewall, backup/restore (artifacts in [`deploy/`](../deploy/)) |
 | [SELF-HOSTING.md](SELF-HOSTING.md) | From-scratch runbook for deploying your **own** instance (hardened Proxmox LXC + best-effort Docker): prerequisites, build, provision, configure, Cloudflare Tunnel + Access, firewall, verify, backups. Config templates in [`deploy/config/`](../deploy/config/) |
 | [LIVE-REFRESH-GATES.md](LIVE-REFRESH-GATES.md) | Remote-Live-Refresh P0 gate-status ledger + the named alerts and their verification sources |
-| [CONNECTORS.md](CONNECTORS.md) | Connecting ChatGPT & Claude as remote MCP connectors: transport, OAuth-via-Cloudflare-Access auth, dual-pin, per-client setup, and the data-egress security notes |
+| [CONNECTORS.md](CONNECTORS.md) | Connecting ChatGPT, Claude & Gemini as remote MCP connectors: transport, OAuth-via-Cloudflare-Access auth, dual-pin, per-client setup, and the data-egress security notes |

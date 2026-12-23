@@ -60,7 +60,7 @@ Market reads and gated live refresh:
 
 - **Self-hosting walkthrough:** [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md)
 - **Deployment (Proxmox LXC) reference:** [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
-- **ChatGPT & Claude connectors:** [`docs/CONNECTORS.md`](docs/CONNECTORS.md) — remote
+- **ChatGPT, Claude & Gemini connectors:** [`docs/CONNECTORS.md`](docs/CONNECTORS.md) — remote
   MCP over OAuth-via-Cloudflare-Access, with the connector channel scoped to a
   configurable tool allowlist (the absolute-€ detailed-portfolio tools and
   authenticated market reads off by default)

@@ -1,13 +1,13 @@
-# Connecting ChatGPT & Claude (remote MCP connectors)
+# Connecting ChatGPT, Claude & Gemini (remote MCP connectors)
 
 This gateway is a **remote MCP server over Streamable HTTP**. The same endpoint
 that serves your CLI clients (Codex, Claude Code) also works as a **custom
-connector** in ChatGPT and Claude — web and mobile. This doc covers the
+connector** in ChatGPT, Claude and Gemini — web and mobile. This doc covers the
 transport, the auth model, the one-time owner-side Cloudflare setup, and the
 per-client steps.
 
-> **Privacy reality check.** When you invoke a tool from a ChatGPT or Claude
-> connector, the tool's result is sent to OpenAI / Anthropic as part of the
+> **Privacy reality check.** When you invoke a tool from a ChatGPT, Claude or Gemini
+> connector, the tool's result is sent to OpenAI / Anthropic / Google as part of the
 > conversation — a real expansion of the data boundary from *owner-only* to
 > *owner + whichever model provider you use*. To bound that, the connector
 > (email/OAuth) channel is restricted to a **tool allowlist** that, by default,
@@ -24,8 +24,8 @@ per-client steps.
 ## Endpoint & transport
 
 - **Connector URL:** `https://<your-host>/mcp`
-- **Transport:** Streamable HTTP (JSON-RPC 2.0 over HTTP `POST` + SSE), rmcp 1.7
-  — exactly what ChatGPT and Claude connectors expect. There is no stdio-only or
+- **Transport:** Streamable HTTP (JSON-RPC 2.0 over HTTP `POST` + SSE), rmcp 3.17
+  — exactly what ChatGPT, Claude and Gemini connectors expect. There is no stdio-only or
   SSE-only caveat to work around; the remote HTTP transport already exists.
 - The MCP is served on **all** paths, so `/mcp` resolves directly (no redirect).
   Use `/mcp` for connectors; existing CLI clients that point at the bare host
@@ -33,7 +33,7 @@ per-client steps.
 
 ## Auth model — OAuth via Cloudflare Access
 
-ChatGPT and Claude connectors authenticate with **OAuth** (the MCP authorization
+ChatGPT, Claude and Gemini connectors authenticate with **OAuth** (the MCP authorization
 spec). They do **not** send custom headers — so the
 `CF-Access-Client-Id` / `CF-Access-Client-Secret` **service-token** headers your
 CLI uses today will **not** work for them.
@@ -148,6 +148,9 @@ for exact UI; the shape is:
    most common setup failure). Use the `/*` wildcard form:
    - **ChatGPT:** `https://chatgpt.com/connector/oauth/*`
    - **Claude:** `https://claude.ai/api/mcp/auth_callback` (or `https://claude.ai/*`)
+   - **Gemini:** the exact `https://oauth-redirect.googleusercontent.com/r/...` URL
+     that Gemini shows. Avoid a wildcard here: other Google projects may use the
+     same host.
 
    If a client still errors, its error-URL `redirect_uri=…` shows the exact callback
    to add.
@@ -189,6 +192,27 @@ for exact UI; the shape is:
 5. Run one **read-only** call, then one realistic end-to-end task.
 6. After web works, verify in **Claude mobile**, fresh chat, test a call.
 
+## Gemini connector
+
+1. Gemini → **Customise → Connectors → + Custom → Cloud MCP**.
+2. Paste the connector URL `https://<your-host>/mcp`, and add the exact redirect
+   URL Gemini shows to **Allowed redirect URIs** (see the Cloudflare setup above).
+3. Register a client for that same redirect URL, then enter its ID and secret in
+   Gemini. Automatic registration can fail because Gemini may register several
+   redirect URLs at once, and one that is not allowed rejects them all. Use the
+   `registration_endpoint` from
+   `https://<your-host>/.well-known/oauth-authorization-server`, with
+   `token_endpoint_auth_method` set to `client_secret_post`. Do not use the CLI
+   service token here.
+4. Complete the Cloudflare Access login, then run one **read-only** call.
+
+Google limits custom apps by region, language, and account type; check its current
+help page. Tool results go to Google, under the same connector allowlist.
+
+The gateway turns off rmcp's SSE priming events (an empty `data:` event with
+`retry:`), which strict clients can reject straight after `initialize`.
+`crates/fineco-gateway/tests/sse_framing.rs` guards this.
+
 ## Auth expiry / reconnect
 
 OAuth access tokens expire; when they do, the connector re-runs the Cloudflare
@@ -202,7 +226,7 @@ gateway-side session to clear; revoke at Cloudflare Access.
 
 ## Security notes (read before enabling)
 
-- **Data egress.** Tool results flow to OpenAI / Anthropic. The connector
+- **Data egress.** Tool results flow to OpenAI / Anthropic / Google. The connector
   allowlist keeps the **absolute-€ detailed-portfolio tools and authenticated
   Fineco market reads off** that path by
   default; the shareable report (`portfolio_get_latest_shareable_report`) carries
@@ -229,7 +253,7 @@ gateway-side session to clear; revoke at Cloudflare Access.
   connector channel restricted to a configurable allowlist; the CLI channel full).
 - **Owner-side:** the Cloudflare Access OAuth configuration and the per-client
   connector setup are on your accounts. The final end-to-end connector test
-  (discovery + a tool call from ChatGPT / Claude) is yours to run; the exact
+  (discovery + a tool call from ChatGPT / Claude / Gemini) is yours to run; the exact
   Cloudflare MCP/OAuth UI shifts over time, so defer to Cloudflare's docs for
   current steps.
 

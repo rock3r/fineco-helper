@@ -404,6 +404,8 @@ async fn connector_channel_is_tool_scoped_while_cli_is_full() {
             "CLI channel must list {tool}; got: {cli_tools}"
         );
     }
+    // `cacheScope` is a 2026-07-28 field; older protocol versions must not get it.
+    assert!(!connector_tools.contains("cacheScope"), "{connector_tools}");
     // The connector still sees an allowed tool.
     assert!(
         connector_tools.contains("portfolio_get_latest_shareable_report"),
@@ -419,4 +421,95 @@ async fn connector_channel_is_tool_scoped_while_cli_is_full() {
         !allowed_call.contains("tool not found"),
         "connector call to an allowed tool must pass the scope gate; got: {allowed_call}"
     );
+}
+
+/// Send one sessionless MCP 2026-07-28 request (no `initialize`, no session id)
+/// with `token` and return the raw response body.
+fn stateless_body(base: &str, token: &str, method: &str, tool: Option<&str>) -> String {
+    let mut params = serde_json::json!({
+        "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "0"},
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }
+    });
+    let mut headers = vec![
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json, text/event-stream"),
+        ("Cf-Access-Jwt-Assertion", token),
+        ("MCP-Protocol-Version", "2026-07-28"),
+        ("Mcp-Method", method),
+    ];
+    if let Some(tool) = tool {
+        params["name"] = tool.into();
+        params["arguments"] = serde_json::json!({});
+        headers.push(("Mcp-Name", tool));
+    }
+    let body = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+    httptiny::post(base, &headers, &body.to_string())
+        .expect("stateless post")
+        .body
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn connector_scoping_also_covers_sessionless_requests() {
+    // MCP 2026-07-28 requests skip the session handshake and take a different path
+    // through rmcp; the per-channel tool allowlist must hold there too.
+    let gateway = Gateway::new("/tmp/fineco-helper-stateless-unused.sock")
+        .with_policy(owner_policy())
+        .with_connector_allowlist(
+            fineco_gateway::DEFAULT_CONNECTOR_TOOLS
+                .iter()
+                .map(|name| name.to_string()),
+        );
+    let keys: JwkSet = serde_json::from_str(TEST_JWKS).expect("jwks");
+    let verifier = Arc::new(AccessVerifier::new(
+        AccessConfig {
+            issuer: ISSUER.to_string(),
+            audience: AUDIENCE.to_string(),
+            owner_email: Some(OWNER_EMAIL.to_string()),
+            owner_common_name: Some(SERVICE_CN.to_string()),
+        },
+        keys,
+    ));
+    let app = gateway_router(gateway, Some(verifier));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app.into_make_service()).await;
+    });
+
+    const BLOCKED: &str = "portfolio_get_latest_full_snapshot";
+    const ALLOWED: &str = "portfolio_get_freshness";
+    let base = format!("http://{addr}/");
+    let connector = valid_token();
+    let cli = service_token();
+    let (connector_tools, cli_tools, blocked_call, allowed_call, unauthenticated) =
+        tokio::task::spawn_blocking(move || {
+            (
+                stateless_body(&base, &connector, "tools/list", None),
+                stateless_body(&base, &cli, "tools/list", None),
+                stateless_body(&base, &connector, "tools/call", Some(BLOCKED)),
+                stateless_body(&base, &connector, "tools/call", Some(ALLOWED)),
+                stateless_body(&base, "not.a.jwt", "tools/list", None),
+            )
+        })
+        .await
+        .expect("join");
+
+    assert!(connector_tools.contains(ALLOWED), "{connector_tools}");
+    assert!(!connector_tools.contains(BLOCKED), "{connector_tools}");
+    assert!(cli_tools.contains(BLOCKED), "{cli_tools}");
+    // The list differs per channel, so no shared cache may reuse it.
+    for tools in [&connector_tools, &cli_tools] {
+        assert!(tools.contains(r#""cacheScope":"private""#), "{tools}");
+    }
+    assert!(blocked_call.contains("tool not found"), "{blocked_call}");
+    assert!(
+        allowed_call.contains("jsonrpc") && !allowed_call.contains("tool not found"),
+        "{allowed_call}"
+    );
+    assert!(!unauthenticated.contains("jsonrpc"), "{unauthenticated}");
 }

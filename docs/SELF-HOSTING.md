@@ -138,7 +138,7 @@ without a pin any token the Access policy admits would map to `owner`:
   sends the `CF-Access-Client-Id` / `CF-Access-Client-Secret` headers.
 
 **Both pins may be set together (dual-pin):** a token matching **either** maps to
-`owner`. This is how ChatGPT / Claude connectors (OAuth → `email`) and CLI clients
+`owner`. This is how ChatGPT / Claude / Gemini connectors (OAuth → `email`) and CLI clients
 (service token → `common_name`) share one deployment — see
 [CONNECTORS.md](CONNECTORS.md).
 
