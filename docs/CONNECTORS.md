@@ -24,7 +24,7 @@ per-client steps.
 ## Endpoint & transport
 
 - **Connector URL:** `https://<your-host>/mcp`
-- **Transport:** Streamable HTTP (JSON-RPC 2.0 over HTTP `POST` + SSE), rmcp 1.7
+- **Transport:** Streamable HTTP (JSON-RPC 2.0 over HTTP `POST` + SSE), rmcp 3.17
   — exactly what ChatGPT and Claude connectors expect. There is no stdio-only or
   SSE-only caveat to work around; the remote HTTP transport already exists.
 - The MCP is served on **all** paths, so `/mcp` resolves directly (no redirect).
@@ -148,6 +148,8 @@ for exact UI; the shape is:
    most common setup failure). Use the `/*` wildcard form:
    - **ChatGPT:** `https://chatgpt.com/connector/oauth/*`
    - **Claude:** `https://claude.ai/api/mcp/auth_callback` (or `https://claude.ai/*`)
+   - **Gemini:** `https://oauth-redirect.googleusercontent.com/r/*` and
+     `https://oauth-redirect.googleusercontent.com/a/*`
 
    If a client still errors, its error-URL `redirect_uri=…` shows the exact callback
    to add.
@@ -188,6 +190,26 @@ for exact UI; the shape is:
 4. Confirm Claude **discovers the server** and the tools appear.
 5. Run one **read-only** call, then one realistic end-to-end task.
 6. After web works, verify in **Claude mobile**, fresh chat, test a call.
+
+## Gemini connector
+
+1. Gemini → **Customise → Connectors → + Custom → Cloud MCP**.
+2. Paste the connector URL `https://<your-host>/mcp`. Leave the client ID and
+   secret blank to use Dynamic Client Registration.
+3. If Gemini reports that the redirect URL was rejected, register a client for the
+   exact redirect URL it shows, then enter that client's ID and secret. Use the
+   `registration_endpoint` from
+   `https://<your-host>/.well-known/oauth-authorization-server`, with
+   `token_endpoint_auth_method` set to `client_secret_post`. Do not use the CLI
+   service token here.
+4. Complete the Cloudflare Access login, then run one **read-only** call.
+
+Google limits custom apps by region, language, and account type; check its current
+help page. Tool results go to Google, under the same connector allowlist.
+
+The gateway turns off rmcp's SSE priming events (an empty `data:` event with
+`retry:`), which strict clients can reject straight after `initialize`.
+`crates/fineco-gateway/tests/sse_framing.rs` guards this.
 
 ## Auth expiry / reconnect
 
