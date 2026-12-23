@@ -30,7 +30,7 @@ use fineco_ipc::{
 use fineco_market::{EnrichmentReport, EtfEnrichmentReport, MarketClient, ZeroCommissionEtfs};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams, ServerInfo,
+    CallToolRequestParams, CallToolResponse, ListToolsResult, PaginatedRequestParams, ServerConfig,
     Tool,
 };
 use rmcp::service::{RequestContext, RoleServer};
@@ -109,7 +109,7 @@ impl ScopedGateway {
 }
 
 impl ServerHandler for ScopedGateway {
-    fn get_info(&self) -> ServerInfo {
+    fn get_info(&self) -> ServerConfig {
         self.inner.get_info()
     }
 
@@ -132,7 +132,7 @@ impl ServerHandler for ScopedGateway {
         &self,
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, ErrorData> {
+    ) -> Result<CallToolResponse, ErrorData> {
         let channel = request_channel(&context);
         if self
             .allowlist_for(channel)
