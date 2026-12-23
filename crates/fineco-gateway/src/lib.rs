@@ -614,14 +614,17 @@ impl Gateway {
     /// validation (the M4-deferred half of the rebinding gate).
     #[must_use]
     pub fn into_service(self) -> GatewayService {
+        // Send no SSE "priming" events (empty `data:` + `retry:`): strict clients
+        // parse every event as JSON-RPC and drop the connection after
+        // `initialize`. rmcp keeps two separate settings: the server config covers
+        // the `initialize` and GET streams, the session config covers the rest.
         let config = StreamableHttpServerConfig::default()
-            .with_allowed_origins(self.allowed_origins.clone());
+            .with_allowed_origins(self.allowed_origins.clone())
+            .with_sse_retry(None);
+        let mut sessions = LocalSessionManager::default();
+        sessions.session_config.sse_retry = None;
         let scoped = ScopedGateway { inner: self };
-        StreamableHttpService::new(
-            move || Ok(scoped.clone()),
-            Arc::new(LocalSessionManager::default()),
-            config,
-        )
+        StreamableHttpService::new(move || Ok(scoped.clone()), Arc::new(sessions), config)
     }
 
     /// Send `request` over the socket (on a blocking pool, since the client is
