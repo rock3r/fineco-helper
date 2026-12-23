@@ -253,7 +253,7 @@ Each step is reversible; the rollback below is the exact inverse.
    lives in the `fineco-ipc-refresh` group the gateway already joins, so no group
    change is needed; the store-server only accepts it when `FINECO_REFRESH_SOCKET`
    and `FINECO_LIVE_SOCKET` are already set (it fails closed otherwise).
-3. **Expose to connectors (optional).** To let ChatGPT/Claude connectors call the
+3. **Expose to connectors (optional).** To let ChatGPT/Claude/Gemini connectors call the
    three tools, set in `/etc/fineco/access.env`:
 
        FINECO_CONNECTOR_TOOLS=+market_search_asset,market_get_asset_details,market_get_indices
@@ -454,7 +454,7 @@ Notes:
   the JWT (not Origin) is the real auth gate; Origin validation is only
   defence-in-depth against browser-context DNS-rebinding. Accepted residual.
 - `FINECO_OWNER_EMAIL` pins the owner by the JWT `email` claim (interactive
-  SSO/OAuth tokens — including ChatGPT/Claude connectors).
+  SSO/OAuth tokens — including ChatGPT/Claude/Gemini connectors).
   `FINECO_ACCESS_OWNER_COMMON_NAME` pins the **service-token** Client ID by the
   `common_name` claim (CLI clients; service-token JWTs carry no `email`).
 - **Dual-pin:** set one or both. With both set, the verifier maps a token matching
@@ -468,7 +468,7 @@ The **Cloudflare Access spike** (real Tunnel + Access + the target MCP client; w
 uses interactive SSO or a service token; revocation; direct-origin-unreachable)
 was run against the real Cloudflare account; the live deploy uses a **service
 token**, so `FINECO_ACCESS_OWNER_COMMON_NAME` pins the token's Client ID — see the
-plan §"Cloudflare Access". To add ChatGPT/Claude connectors, **also** set
+plan §"Cloudflare Access". To add ChatGPT/Claude/Gemini connectors, **also** set
 `FINECO_OWNER_EMAIL` (dual-pin) and configure Cloudflare Access managed OAuth —
 see [CONNECTORS.md](CONNECTORS.md).
 

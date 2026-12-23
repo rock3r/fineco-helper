@@ -30,8 +30,8 @@ use fineco_ipc::{
 use fineco_market::{EnrichmentReport, EtfEnrichmentReport, MarketClient, ZeroCommissionEtfs};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, ListToolsResult, PaginatedRequestParams, ServerConfig,
-    Tool,
+    CacheScope, CallToolRequestParams, CallToolResponse, ListToolsResult, PaginatedRequestParams,
+    ServerConfig, Tool,
 };
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -125,6 +125,9 @@ impl ServerHandler for ScopedGateway {
                 .tools
                 .retain(|tool| allow.contains(tool.name.as_ref()));
         }
+        // The list depends on the caller's channel, so a shared cache must not
+        // reuse it. Peers older than MCP 2026-07-28 never see this field.
+        result.cache_scope = Some(CacheScope::Private);
         Ok(result)
     }
 

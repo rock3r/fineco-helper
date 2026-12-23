@@ -404,6 +404,8 @@ async fn connector_channel_is_tool_scoped_while_cli_is_full() {
             "CLI channel must list {tool}; got: {cli_tools}"
         );
     }
+    // `cacheScope` is a 2026-07-28 field; older protocol versions must not get it.
+    assert!(!connector_tools.contains("cacheScope"), "{connector_tools}");
     // The connector still sees an allowed tool.
     assert!(
         connector_tools.contains("portfolio_get_latest_shareable_report"),
@@ -500,6 +502,10 @@ async fn connector_scoping_also_covers_sessionless_requests() {
     assert!(connector_tools.contains(ALLOWED), "{connector_tools}");
     assert!(!connector_tools.contains(BLOCKED), "{connector_tools}");
     assert!(cli_tools.contains(BLOCKED), "{cli_tools}");
+    // The list differs per channel, so no shared cache may reuse it.
+    for tools in [&connector_tools, &cli_tools] {
+        assert!(tools.contains(r#""cacheScope":"private""#), "{tools}");
+    }
     assert!(blocked_call.contains("tool not found"), "{blocked_call}");
     assert!(
         allowed_call.contains("jsonrpc") && !allowed_call.contains("tool not found"),
