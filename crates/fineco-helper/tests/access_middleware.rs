@@ -513,3 +513,93 @@ async fn connector_scoping_also_covers_sessionless_requests() {
     );
     assert!(!unauthenticated.contains("jsonrpc"), "{unauthenticated}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_is_unusable_from_the_other_access_channel() {
+    // A connector that learns a CLI session id must not be able to resume that
+    // session's streams (which may carry replies from connector-blocked tools),
+    // post to it, or close it. The same holds in the other direction.
+    let gateway =
+        Gateway::new("/tmp/fineco-helper-channel-unused.sock").with_policy(owner_policy());
+    let keys: JwkSet = serde_json::from_str(TEST_JWKS).expect("jwks");
+    let verifier = Arc::new(AccessVerifier::new(
+        AccessConfig {
+            issuer: ISSUER.to_string(),
+            audience: AUDIENCE.to_string(),
+            owner_email: Some(OWNER_EMAIL.to_string()),
+            owner_common_name: Some(SERVICE_CN.to_string()),
+        },
+        keys,
+    ));
+    let app = gateway_router(gateway, Some(verifier));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app.into_make_service()).await;
+    });
+
+    tokio::task::spawn_blocking(move || {
+        const PING: &str = r#"{"jsonrpc":"2.0","id":7,"method":"ping"}"#;
+        let (connector, cli) = (valid_token(), service_token());
+        for (owner, other) in [(&cli, &connector), (&connector, &cli)] {
+            let base = format!("http://{addr}/");
+            let ct = ("Content-Type", "application/json");
+            let acc = ("Accept", "application/json, text/event-stream");
+            let owner_auth = ("Cf-Access-Jwt-Assertion", owner.as_str());
+            let init = httptiny::post(&base, &[ct, acc, owner_auth], INIT).expect("init");
+            let session = init.header("mcp-session-id").expect("session").to_string();
+            let sid = ("Mcp-Session-Id", session.as_str());
+            httptiny::post(
+                &base,
+                &[ct, acc, owner_auth, sid],
+                r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            )
+            .expect("initialized");
+
+            for method in ["GET", "DELETE"] {
+                assert_eq!(
+                    raw_status(addr, method, other, &session),
+                    404,
+                    "{method} from the other channel"
+                );
+            }
+            let other_auth = ("Cf-Access-Jwt-Assertion", other.as_str());
+            let post = httptiny::post(&base, &[ct, acc, other_auth, sid], PING).expect("post");
+            assert_eq!(post.status, 404, "POST from the other channel");
+
+            // The session still works for the channel that created it.
+            let ping = httptiny::post(&base, &[ct, acc, owner_auth, sid], PING).expect("ping");
+            assert_eq!(ping.status, 200, "{}", ping.body);
+            assert_eq!(raw_status(addr, "GET", owner, &session), 200);
+        }
+    })
+    .await
+    .expect("join");
+}
+
+/// Send a body-less request on `session` and return only the status code, so an
+/// open-ended GET stream does not have to finish.
+fn raw_status(addr: std::net::SocketAddr, method: &str, token: &str, session: &str) -> u16 {
+    use std::io::{BufRead, Write};
+    let mut stream = std::net::TcpStream::connect(addr).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("timeout");
+    write!(
+        stream,
+        "{method} / HTTP/1.1\r\nHost: {addr}\r\nAccept: text/event-stream\r\n\
+         Cf-Access-Jwt-Assertion: {token}\r\nMcp-Session-Id: {session}\r\n\
+         Connection: close\r\n\r\n"
+    )
+    .expect("write");
+    let mut line = String::new();
+    std::io::BufReader::new(stream)
+        .read_line(&mut line)
+        .expect("status line");
+    line.split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .expect("status code")
+}
