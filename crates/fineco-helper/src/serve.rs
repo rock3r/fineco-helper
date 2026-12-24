@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use axum::response::IntoResponse;
 use fineco_gateway::Gateway;
-use fineco_gateway::access::{AccessConfig, AccessVerifier, fetch_jwks};
+use fineco_gateway::access::{AccessConfig, AccessVerifier, AuthChannel, fetch_jwks};
 use fineco_ipc::{MarketControlClient, Policy, RefreshClient, RefreshRequest};
 use fineco_live::{LiveClient, MarketAssetDetailsLiveFetcher, MarketSearchLiveFetcher};
 use fineco_market::{DEFAULT_ZERO_COMMISSION_ETFS_URL, EnrichmentHostAllowlist, MarketClient};
@@ -649,13 +649,28 @@ pub async fn run_gateway(config: GatewayConfig) -> Result<(), ServeError> {
 /// Access JWT on every request. Exposed for integration tests that drive the
 /// router on their own listener.
 pub fn gateway_router(gateway: Gateway, access: Option<Arc<AccessVerifier>>) -> axum::Router {
-    let mut app = axum::Router::new().fallback_service(gateway.into_service());
-    if let Some(verifier) = access {
-        app = app.layer(axum::middleware::from_fn_with_state(
-            verifier,
-            enforce_access,
-        ));
-    }
+    let app = match access {
+        Some(verifier) => {
+            // One service, and so one session table, per Access channel: rmcp looks
+            // sessions up by id alone, so with a shared table a connector holding a
+            // CLI session id could resume that session's reply streams.
+            let cli = gateway.clone().into_service();
+            let connector = gateway.into_service();
+            axum::Router::new()
+                .fallback(move |request: axum::extract::Request| async move {
+                    // A missing marker falls back to the restricted channel.
+                    match request.extensions().get::<AuthChannel>() {
+                        Some(AuthChannel::Cli) => cli.handle(request).await,
+                        Some(AuthChannel::Connector) | None => connector.handle(request).await,
+                    }
+                })
+                .layer(axum::middleware::from_fn_with_state(
+                    verifier,
+                    enforce_access,
+                ))
+        }
+        None => axum::Router::new().fallback_service(gateway.into_service()),
+    };
     // Bound the request body on every request (independent of auth): the rmcp
     // Streamable HTTP handler buffers the whole body before parsing, so without a
     // cap an (authenticated) client could force an unbounded allocation. Added

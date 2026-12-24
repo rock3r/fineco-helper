@@ -115,6 +115,9 @@ authenticated market tools are exposed once enabled —
 entry already in the default set is a no-op (no duplicate); an unknown name still
 fails closed at startup.
 
+Each channel also has its own MCP session table, so a session ID created on one
+channel is unknown (404) on the other.
+
 Notes: the connector channel — and therefore this scoping — exists whenever Access
 has an **email/OAuth pin** (`FINECO_OWNER_EMAIL`), including a single-email-pin
 deployment, not only dual-pin; setting the variable without an email pin is an
@@ -214,6 +217,12 @@ The gateway turns off rmcp's SSE priming events (an empty `data:` event with
 `crates/fineco-gateway/tests/sse_framing.rs` guards this.
 
 ## Auth expiry / reconnect
+
+If Gemini loses access after the access token expires, check whether its token
+refresh is failing. Google asks authorization servers to keep the same refresh
+token on every refresh, but Cloudflare Access rotates it. A longer **Access token
+lifetime** in the app's Managed OAuth settings makes refreshes rarer. The tradeoff:
+a leaked token works for longer, and the setting applies to every connector.
 
 OAuth access tokens expire; when they do, the connector re-runs the Cloudflare
 Access login (a fresh browser OAuth). Revocation is enforced **at the Cloudflare
